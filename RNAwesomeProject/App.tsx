@@ -7,7 +7,7 @@
 
 
 import { PropsWithChildren, useState } from 'react';
-import { StatusBar, StyleSheet, useColorScheme, View, Text, TouchableOpacity } from 'react-native';
+import { StatusBar, StyleSheet, useColorScheme, View, Text, TouchableOpacity, Image } from 'react-native';
 import {
   SafeAreaProvider,
   SafeAreaView,
@@ -43,6 +43,7 @@ function AppContent() {
 
 const App = () => {
   const [direction, setDirection] = useState('ltr');
+  const imageUri = 'https://img.36krcdn.com/hsossms/20261201/v2_039686c54b0c495998cd1912c9dfac29@000000@ai_oswg361410oswg1248oswg1872_img_000~tplv-1marlgjv7f-ai-v3:600:400:600:400:q70.jpg?x-oss-process=image/format,webp';
 
   return (
     <SafeAreaProvider>
@@ -57,6 +58,8 @@ const App = () => {
           <View style={[styles.box, {backgroundColor: 'powderblue'}]} />
           <View style={[styles.box, {backgroundColor: 'skyblue'}]} />
           <View style={[styles.box, {backgroundColor: 'steelblue'}]} />
+          <Image source={{uri: imageUri}} style={{width: 400, height: 300, resizeMode: 'contain'}} />
+          <Text>The Image</Text>
         </PreviewLayout>
       </SafeAreaView>
       
