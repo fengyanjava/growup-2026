@@ -10,6 +10,7 @@ import { PropsWithChildren, useState } from 'react';
 import { StatusBar, StyleSheet, useColorScheme, View, Text, TouchableOpacity } from 'react-native';
 import {
   SafeAreaProvider,
+  SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
@@ -46,16 +47,19 @@ const App = () => {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle='dark-content' />
-      <PreviewLayout
-        label='direction'
-        selectedValue={direction}
-        values={['ltr', 'rtl']}
-        setSelectedValue={setDirection}
-      >
-        <View style={[styles.box, {backgroundColor: 'powderblue'}]} />
-        <View style={[styles.box, {backgroundColor: 'skyblue'}]} />
-        <View style={[styles.box, {backgroundColor: 'steelblue'}]} />
-      </PreviewLayout>
+      <SafeAreaView style={{flex: 1, backgroundColor: 'yellow'}} edges={['top']}>
+        <PreviewLayout
+          label='direction'
+          selectedValue={direction}
+          values={['ltr', 'rtl']}
+          setSelectedValue={setDirection}
+        >
+          <View style={[styles.box, {backgroundColor: 'powderblue'}]} />
+          <View style={[styles.box, {backgroundColor: 'skyblue'}]} />
+          <View style={[styles.box, {backgroundColor: 'steelblue'}]} />
+        </PreviewLayout>
+      </SafeAreaView>
+      
     </SafeAreaProvider>
   );
 };
@@ -74,7 +78,7 @@ const PreviewLayout = ({
   selectedValue,
   setSelectedValue,
 }: PreviewLayoutProps) => (
-  <View style={{padding: 10, flex: 1, paddingTop: 50, backgroundColor: 'transparent'}}>
+  <View style={{padding: 10, flex: 1, paddingTop: 1, backgroundColor: 'transparent'}}>
     <Text style={styles.label}>{label}</Text>
     <View style={styles.row}>
       {values.map(value => (
