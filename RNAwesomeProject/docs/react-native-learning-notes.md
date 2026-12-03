@@ -21,6 +21,11 @@
 | 详情传参及按 ID 获取文章 | 已讲解，待反馈 |
 | 加载/空/错误提示组件与重试按钮 | 已讲解 RequestFeedback 条件显示与按钮回调，待反馈 |
 | 必要的交互测试 | 已讲解并运行列表失败后重试用例，待反馈；其他用例待学习 |
+| 拓展：远程加载 Bundle | 已讲解开发/正式版区别、更新流程与本项目原生入口，待反馈；未实现 |
+| 拓展：手动生成 Bundle | 已讲解并实际生成 Android/iOS 的 JS Bundle、资源与 Source Map，理解待反馈 |
+| 拓展：多段列表与统一滚动 | 已讲解 SectionList、列表头及混合类型列表的选择，待反馈；未改页面 |
+| 拓展：在 RN 中使用原生 View | 已讲解 Fabric 原生组件的声明、原生实现、注册与使用，待反馈；未接入 |
+| 拓展：顶部导航栏按钮 | 已讲解 headerRight 与页面内 setOptions，待反馈；未改页面 |
 
 ## 第 1 课：应用如何找到第一个页面
 
@@ -1254,6 +1259,359 @@ npm test -- --runInBand --watch=false --watchman=false -t '列表请求失败后
 
 - 学习者回答：待反馈。
 - 练习结论：待反馈后记录。
+
+## 拓展：React Native 如何远程加载 Bundle
+
+日期：2026-12-01。学习者提问：“RN 如何实现远程加载 bundle？”状态：已讲解原理与本项目入口，理解待反馈；没有实现远程更新。
+
+Bundle 可以先理解为 JS/TSX 等代码经过编译、打包后，供 RN 运行时执行的代码产物；图片等资源也需要随更新方案安排。不能把前面 fetch 文章 JSON 的过程，直接当成加载并执行应用代码的过程。
+
+### 1. 开发时，Metro 已经提供远程 Bundle
+
+本项目 `ios/RNAwesomeProject/SceneDelegate.swift` 的实际入口：
+
+```swift
+override func bundleURL() -> URL? {
+  #if DEBUG
+  RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+  #else
+  Bundle.main.url(forResource: "main", withExtension: "jsbundle")
+  #endif
+}
+```
+
+开发分支指向 Metro，正式版分支返回安装包内的 main.jsbundle。bundleURL 告诉原生 RN 初始化流程从哪里取得要执行的代码。此配置模式也与 [RN 官方集成文档](https://reactnative.dev/docs/integration-with-existing-apps) 一致。
+
+Android 的项目入口是 `android/app/src/main/java/com/rnawesomeproject/MainApplication.kt`，当前使用 getDefaultReactHost，没有自定义更新路径。开发加载走 Metro，正式版默认从包内 assets 加载。
+
+### 2. 正式版远程更新通常采用下载到本地、再加载
+
+```text
+发布适配目标平台及原生运行环境的 Bundle 与资源
+  → App 查询更新信息
+  → 下载文件，核验来源、完整性与兼容性
+  → 完整保存后，登记可用的新版本
+  → 下次 RN 启动时选择新 Bundle
+  → 加载失败时按更新策略回退到已知可用版本或包内版本
+```
+
+这是远程更新/OTA（Over The Air，通过网络下发更新）的基本结构。下载与使更新生效是两个步骤；下载完一个文件，不会自动替换当前正在运行的代码。先采用下次冷启动生效的策略，更容易理解加载时机。
+
+查询更新、下载与校验可由原生代码或更新 SDK 管理；让 RN 选择并加载哪个 Bundle，需要连接到原生初始化入口。当前项目没有更新服务器、下载与校验、资源管理或回退逻辑。
+
+### 3. 本项目的加载路径可以从哪里接入
+
+已核对本地 `node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/defaults/DefaultReactHost.kt`：getDefaultReactHost 提供可空参数 jsBundleFilePath，非空时会创建文件 BundleLoader，空时回到默认 asset 路径。初始化配置示意如下，localBundlePath 代表事先选出的已下载并校验过的文件绝对路径，无更新时为 null：
+
+```kotlin
+getDefaultReactHost(
+  context = applicationContext,
+  packageList = PackageList(this).packages,
+  jsBundleFilePath = localBundlePath,
+)
+```
+
+这里传入的是本地文件路径，不能把下载 URL 当文件路径填进去。这个片段只展示接入点，不包含更新系统的完整实现。DefaultReactHost 还会缓存已创建的 Host，因此改变一个路径变量不等于立即替换运行中的代码；本课采用下次初始化时选包的思路。
+
+iOS 对应修改 bundleURL 的正式版选包逻辑：有可用更新时返回下载文件的本地 URL，否则仍返回包内 main.jsbundle 的 URL。仅改返回路径同样不包含下载、校验、失败回退等功能。
+
+### 4. 更新的边界与现有方案
+
+新 Bundle 必须与已安装 App 的原生代码兼容。修改 JS 页面逻辑可通过兼容的代码更新交付；如果新增 Bundle 依赖原包没有的原生模块，就要先发布含该模块的新原生安装包。参见 [Expo 关于运行时兼容性的说明](https://docs.expo.dev/eas-update/runtime-versions/)。
+
+现有更新基础设施的一个例子是 expo-updates，可接入已有 RN 原生工程；官方提供 [已有 React Native 项目的安装说明](https://docs.expo.dev/bare/installing-updates/)。这不是本项目已经安装的依赖，也没有在本次学习中接入；具体版本兼容与配置需要另行核对。[Expo 更新工作机制](https://docs.expo.dev/eas-update/how-it-works/) 可作为下载、缓存、资源和启动选包流程的参考。
+
+### 学习者疑问与练习
+
+- 当前疑问：如何远程加载 Bundle；已讲基础原理与实际加载入口。
+- 学习者理解与练习结论：待反馈。
+- 思考题：Bundle 文件已经下载完成，为什么当前界面不会自动变成新版本？
+
+## 拓展：代码改动后怎样重新打包生成 Bundle
+
+日期：2026-12-01。学习者提问：“例如我 RN 代码改动后，如何重新打包生成 jsbundle？”状态：已讲解并在本项目实际完成两个平台的打包，理解待反馈。
+
+已核对项目本地 `react-native bundle --help`，命令及参数受当前 CLI 支持。入口使用 index.js，它会引用 App，再继续打包页面及依赖。每次保存代码后重新执行打包命令，就会按当前磁盘上的代码重新生成相同输出路径的文件。
+
+### 可复现的命令
+
+在项目目录中先建立产物目录：
+
+```sh
+cd /Users/client/StudioProjects/growup-2026/RNAwesomeProject
+mkdir -p build/bundles/android build/bundles/ios
+```
+
+Android：
+
+```sh
+npx react-native bundle \
+  --platform android \
+  --dev false \
+  --entry-file index.js \
+  --bundle-output build/bundles/android/index.android.bundle \
+  --assets-dest build/bundles/android \
+  --sourcemap-output build/bundles/android/index.android.bundle.map \
+  --max-workers 2
+```
+
+iOS：
+
+```sh
+npx react-native bundle \
+  --platform ios \
+  --dev false \
+  --entry-file index.js \
+  --bundle-output build/bundles/ios/main.jsbundle \
+  --assets-dest build/bundles/ios \
+  --sourcemap-output build/bundles/ios/main.jsbundle.map \
+  --max-workers 2
+```
+
+本次实际执行的是上述 CLI 对应的本地二进制 `./node_modules/.bin/react-native`，参数一致。npx 在这个已安装依赖的项目中可调用本地命令。
+
+### 参数与产物
+
+| 参数 | 含义 |
+| --- | --- |
+| --platform | 目标平台，Android 与 iOS 分别生成 |
+| --dev false | 关闭开发模式，默认压缩输出 |
+| --entry-file | 打包的起点，本项目是 index.js |
+| --bundle-output | 代码 Bundle 的输出路径与文件名 |
+| --assets-dest | 输出引用的本地图片等资源 |
+| --sourcemap-output | 输出 Source Map，用于将打包后的代码位置映射回源代码，方便排错 |
+| --max-workers 2 | 限制转换任务并发数；不是 Bundle 内容或平台的要求 |
+
+这是一条离线打包命令，不要求先运行 npm start。需要同时保留相应平台的代码与资源；具体远程更新 SDK 可能有自己的资源组织与打包协议。
+
+### 本次实际结果
+
+- Android Bundle：`build/bundles/android/index.android.bundle`，1,185,015 字节。
+- iOS Bundle：`build/bundles/ios/main.jsbundle`，1,185,611 字节。
+- 两个平台均生成了 `.map` 和资源文件；Bundle 非空，Source Map 能解析为 version 3 的映射数据。
+- build/ 已被当前 .gitignore 忽略，本次没有修改业务实现、原生配置或 package.json。
+- 打包成功只验证代码能被打包，不表示页面交互或现有学习实验的行为已验证正确。没有加载新 Bundle 或发布更新。
+
+### JavaScript Bundle 与 Hermes 字节码
+
+本次产物经文件检查为压缩后的 JavaScript 文本。项目 Android 的 hermesEnabled 为 true；普通 `react-native bundle` 不会自动完成 Hermes 字节码编译。已核对本地 Android Gradle 任务及 iOS react-native-xcode.sh：原生 Release 构建在适用的 Hermes 流程中还会调用 hermesc 编译。
+
+本课先完成“生成 JS Bundle”这一步；如果要生成供正式远程更新使用的完整产物，应按选定更新方案继续处理字节码（如需要）、平台资源、版本兼容与更新元数据。`.jsbundle` 或 `.bundle` 是文件名约定，不能仅凭后缀断定内容已经是 Hermes 字节码。
+
+参考：[RN 官方 CLI Bundle 参数](https://github.com/react/react-native/blob/main/packages/community-cli-plugin/README.md)、[RN 官方 iOS 构建脚本](https://github.com/react/react-native/blob/main/packages/react-native/scripts/react-native-xcode.sh)。
+
+学习者疑问、理解和练习结论：待反馈。思考题：页面写在 App.tsx 和 src 下，为什么打包入口仍然使用 index.js？
+
+### 补充：.bundle 文件是否包含图片等资源
+
+日期：2026-12-01。学习者追问：“这个 .bundle 包含了资源文件吗？”状态：已解释当前打包产物的组织，理解待反馈。
+
+按本次标准 Metro 打包方式，.bundle/.jsbundle 文件主要包含 JavaScript 代码和本地资源的引用、注册信息等，不把普通 PNG 图片文件的二进制内容统统嵌进代码文件。Bundle 文件也不是一个内含全部资源的 ZIP 包。
+
+`--bundle-output` 指定代码文件，`--assets-dest` 指定资源文件输出目录。已实际检查产物：
+
+- Android 资源位于 `build/bundles/android/drawable-mdpi/`、`drawable-xhdpi/` 等目录，例如导航库的 backicon.png 对应资源。
+- iOS 资源位于 `build/bundles/ios/assets/` 下，例如 `assets/node_modules/@react-navigation/elements/lib/module/assets/back-icon.png`。
+- `.map` 是 Source Map，供排错使用，不是图片，也不是 App 运行所必须加载的文件。
+
+代码引用的本地资源与网络资源要区分：`require('./xxx.png')` 这类本地静态资源通常由打包工具输出到资源目录；OriginalAppScreen 中 `source={{ uri: imageUri }}` 指向的远程图片不会被本次打包命令自动下载为本地图片，运行时仍通过网络地址加载。
+
+用于远程更新时，需要使新版本依赖的本地资源同时可用。新增或修改的资源应配套下发，按加载方案保留目录结构或交由更新 SDK 管理映射；不能假定只传一个 Bundle 文件就携带了所有新图片。本次只解释和更新笔记，没有重新打包或发布。
+
+学习者自己的理解与练习结论：待反馈。
+
+## 拓展：RN 怎样实现类似 CustomScrollView 的多段列表
+
+日期：2026-12-02。学习者提问：“RN 中，如何实现多段列表，类似 Flutter 里的 CustomScrollView？”状态：已讲解组件选择与分组示例，理解待反馈；没有改业务页面。
+
+Flutter 的 CustomScrollView 可以组合 SliverList、SliverGrid、SliverToBoxAdapter 等，让列表、网格和其他内容共享滚动区域。RN 核心组件没有完全一一对应的任意 Sliver 组合接口，应按内容结构选择列表组织方式，而不是把 SectionList 理解为全部 Sliver 能力的直接替代。
+
+### 1. 组件选择
+
+| 内容结构 | RN 实现方向 |
+| --- | --- |
+| 顶部横幅、统计等内容 + 一段长列表 | FlatList 的 ListHeaderComponent；底部内容可放 ListFooterComponent |
+| 多组数据，各有分组标题 | SectionList |
+| 横幅、文章、广告、网格行等多种内容混排 | 统一的 FlatList 数据源，按 item.type 返回不同组件 |
+| 内容少且没有长列表 | ScrollView 直接组合普通组件，但会一次渲染其子内容 |
+
+当前 `ArticleListScreen.tsx` 已用 ListHeaderComponent 把“共 N 篇文章”和提示文字放在列表顶部，与文章列表共用一次滚动。若扩展为顶部横幅加文章列表，可以沿用这个入口。
+
+### 2. SectionList 示例
+
+下面是静态数据示意，未写入项目：
+
+```tsx
+const sections = [
+  { key: 'latest', title: '最新文章', data: [{ id: 7, title: '文章 A' }] },
+  { key: 'recommended', title: '推荐文章', data: [{ id: 42, title: '文章 B' }] },
+];
+
+<SectionList
+  sections={sections}
+  keyExtractor={item => String(item.id)}
+  ListHeaderComponent={<Text>顶部横幅 / 统计区域</Text>}
+  renderSectionHeader={({ section }) => (
+    <Text style={{ padding: 12, backgroundColor: '#fff' }}>{section.title}</Text>
+  )}
+  renderItem={({ item }) => <Text style={{ padding: 16 }}>{item.title}</Text>}
+  stickySectionHeadersEnabled
+/>
+```
+
+需从 react-native 引入 SectionList、Text。sections 的每项是一组，data 是该组的条目数组；ListHeaderComponent 是整张列表的头部；renderSectionHeader 画每组标题；renderItem 画每项内容；stickySectionHeadersEnabled 为 true 时让组标题滚到顶部后吸顶。这些内容处于同一个滚动容器中，并保持列表的窗口化渲染机制。该示例未补充实际页面的安全区域、导航与请求逻辑，不是替换现有页面的完整实现。
+
+### 3. 多种布局一起滚动时的区别
+
+SectionList 的重点是分组，不等于 Flutter 全部 Sliver 布局机制。如果需求是 SliverList 与 SliverGrid 混排，可以将不同内容组织为带 type 的列表项，交给同一个 FlatList 渲染；网格部分可按“每行一个列表项”组织。虚拟化粒度是列表项，不能把成百上千个子项都塞进一个大 View 后仍期望逐子项虚拟化。
+
+复杂的可折叠标题栏需要另外实现滚动联动；SectionList 的组标题吸顶不等同于 SliverAppBar 的全部能力。本次未展开这部分实现。
+
+避免为了拼接长列表而直接使用同方向 ScrollView 包多段 FlatList。已核对本地 VirtualizedList 源码，其对此类嵌套会提示可能破坏窗口化与其他功能；优先把纵向内容交给一个主列表统一组织。
+
+参考：[RN SectionList](https://reactnative.dev/docs/sectionlist)、[RN FlatList](https://reactnative.dev/docs/flatlist)、[RN ScrollView](https://reactnative.dev/docs/scrollview)、[Flutter CustomScrollView](https://api.flutter.dev/flutter/widgets/CustomScrollView-class.html)。
+
+### 学习者疑问与练习
+
+- 本课具体疑问：如何实现多段列表与统一滚动；已给出选择依据和 SectionList 示例。
+- 学习者理解与练习结论：待反馈。
+- 思考题：如果要显示“页面横幅 + 最新文章组 + 推荐文章组”，横幅应该放 ListHeaderComponent 还是每组的 renderSectionHeader？
+
+## 拓展：如何在 RN 页面中使用原生 View
+
+日期：2026-12-02。学习者提问：“如何引用原生的 View？”本次按将已有 Android View/iOS UIView 嵌入 RN 页面讲解。状态：已讲原理与最小声明示意，理解待反馈；没有新增原生组件或改业务实现。
+
+### 1. 先核对项目架构
+
+本项目依赖 React Native 0.88.1，`android/gradle.properties` 中 newArchEnabled=true。按当前架构，新建原生界面组件采用 Fabric Native Component。Fabric 是 RN 新架构的渲染系统，原生组件负责将平台原生控件呈现在 RN 的组件树中。
+
+基本连接关系：
+
+```text
+JSX 使用 NativeLabel 并传 text
+  → TS 规格声明与 Codegen 生成的连接代码
+  → 平台端创建 View，并接收属性更新
+  → Android TextView / iOS UILabel 等真实原生界面
+```
+
+原生组件用于界面；如果只需要调用没有界面的原生能力，属于 Native Module/TurboModule 的用途，本课不展开。
+
+### 2. TS 声明组件的属性和名称
+
+假设新增规格文件 `specs/NativeLabelNativeComponent.ts`，只是说明示例，文件未创建：
+
+```tsx
+import type { ViewProps } from 'react-native';
+import { codegenNativeComponent } from 'react-native';
+
+export interface NativeProps extends ViewProps {
+  text?: string;
+}
+
+export default codegenNativeComponent<NativeProps>('NativeLabel');
+```
+
+ViewProps 表示继承普通 View 的属性，例如 style；text 是给原生 View 的自定义属性；NativeLabel 是与平台原生组件注册对应的名字。规格文件需要符合 NativeComponent.ts/js 后缀约定，供 Codegen 识别。
+
+Codegen 是代码生成工具，根据这个规格生成两端接口、委托及其他连接代码；它不会自动实现真实的原生控件或业务逻辑。已核对本地 RN 根导出包含 codegenNativeComponent，示例引入方式适用于当前项目。
+
+### 3. Android 端创建原生 View 并更新属性
+
+通常需要实现 ViewManager，负责创建控件，并将 RN 属性变化应用到控件。下面只展示管理器中的核心方法，省略类声明、生成接口/委托的接线、导入和注册，不是完整可直接粘贴的类：
+
+```kotlin
+override fun createViewInstance(context: ThemedReactContext): TextView {
+  return TextView(context)
+}
+
+override fun setText(view: TextView, value: String?) {
+  view.text = value
+}
+```
+
+如果已有自定义 View，就在创建步骤返回该 View 或包住它的容器。管理器实现 Codegen 生成的接口，并使用生成的委托处理属性；注册名称应与 NativeLabel 对应。
+
+完整 Android 接入还包括：在 package.json 配置 codegenConfig；运行 Codegen；实现并登记 ViewManager；由 ReactPackage 提供管理器，并在应用中注册本地 package。本项目 `MainApplication.kt` 的 PackageList(this).packages.apply 块就是本地 package 的手动注册入口之一。
+
+iOS 对应实现 Fabric 原生组件，通常由 RCTViewComponentView 承载已有 UIView，应用属性更新，并配置组件提供者注册映射；具体平台代码需要分别实现。
+
+### 4. 注册并构建后，RN 像使用普通组件一样引用
+
+以下是后续接入完成后的使用示意，当前项目尚无这个导出文件：
+
+```tsx
+import NativeLabel from './specs/NativeLabelNativeComponent';
+
+<NativeLabel text="来自 RN 的文字" style={{ width: 240, height: 60 }} />
+```
+
+text 更新会传给原生实现，由它更新控件；style 用于 RN 布局。新增原生实现、注册与生成代码需要重新构建原生安装包，单独生成或下发 JS Bundle 不能把新的 Kotlin/Objective-C++ 等原生代码装入旧包。
+
+旧资料常见 requireNativeComponent，本次按当前新架构讲 codegenNativeComponent 及原生配套接入，没有把旧架构教程当作本项目直接接入步骤。
+
+参考：[RN 原生组件概览](https://reactnative.dev/docs/fabric-native-components-introduction)、[Android 接入](https://reactnative.dev/docs/fabric-native-components-android)、[iOS 接入](https://reactnative.dev/docs/fabric-native-components-ios)。
+
+学习者理解与练习结论：待反馈。思考题：仅新增 TS 规格文件，就能让 RN 显示一个此前安装包里不存在的原生 View 吗？还缺哪些部分？
+
+## 拓展：顶部导航栏如何增加按钮
+
+日期：2026-12-02。学习者提问：“App 导航栏如何增加按钮？”本次按当前项目顶部 Native Stack 标题栏讲解。状态：已给出配置示例，理解待反馈；没有实际加入按钮。
+
+对应源文件：`src/navigation/RootNavigator.tsx`、`src/screens/ArticleListScreen.tsx`。顶部栏由 React Navigation 管理，按钮放在 headerRight（右侧）或 headerLeft（左侧）选项中。
+
+### 1. 不依赖页面局部状态的操作：在路由配置中设置
+
+例如主页右侧增加“文章”按钮，点击进入当前已存在的文章列表路由。以下是替换 Home Screen 配置的说明示例，并需在 RootNavigator.tsx 从 react-native 引入 Button：
+
+```tsx
+<Stack.Screen
+  name="Home"
+  component={HomeScreen}
+  options={({ navigation }) => ({
+    title: '主页',
+    headerRight: () => (
+      <Button
+        title="文章"
+        onPress={() => navigation.navigate('ArticleList')}
+      />
+    ),
+  })}
+/>
+```
+
+options 可以是对象，也可以是接收 navigation、route 等信息并返回配置对象的函数。headerRight 是返回按钮界面的函数；onPress 是用户点击时执行的函数，两个调用时机不同。
+
+### 2. 调用页面里的函数：在页面中更新导航选项
+
+如果文章列表右上角需要“刷新”按钮，调用 useRequest 返回的 retry，这个 retry 是页面中的局部值，适合在页面通过 navigation.setOptions 设置按钮。
+
+需引入 React 的 useLayoutEffect 和 RN 的 Button。下面代码放在 ArticleListScreen 中 `const { state, retry } = useRequest(getArticles)` 后面、全部条件 return 之前：
+
+```tsx
+useLayoutEffect(() => {
+  navigation.setOptions({
+    headerRight: () => (
+      <Button
+        title="刷新"
+        onPress={retry}
+        disabled={state.status === 'loading'}
+      />
+    ),
+  });
+}, [navigation, retry, state.status]);
+```
+
+setOptions 更新当前页面的导航配置。useLayoutEffect 与 useEffect 类似，是用于同步界面相关更新的 Hook；此处用于减少页面与导航栏配置更新之间的延迟。它必须放在条件 return 前，保证每次渲染的 Hook 调用顺序一致。
+
+依赖包含 navigation、retry、state.status，保证使用当前重试函数与加载状态。加载中禁用按钮，其余状态点击后执行 retry，沿用此前讲过的 attempt 与请求 Effect 链路。
+
+### 3. 同侧多个按钮
+
+headerRight 可以返回横向排列的 View，其中放多个 Button、Pressable 或图标按钮。这里只讲配置位置和页面回调绑定，没有展开图标库或样式实现。
+
+参考：[React Navigation Header buttons](https://reactnavigation.org/docs/header-buttons/)、[Native Stack headerRight](https://reactnavigation.org/docs/native-stack-navigator/#headerright)、[navigation.setOptions](https://reactnavigation.org/docs/navigation-object/#setoptions)。已结合本地安装的 Native Stack 页面结构核对示例。
+
+学习者理解与练习结论：待反馈。思考题：文章列表右上角的“刷新”按钮，需要调用页面里的 retry，适合在 RootNavigator 固定配置，还是在页面中用 setOptions 配置？为什么？
 
 ## 后续记录约定
 
