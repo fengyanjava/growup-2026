@@ -1,0 +1,20 @@
+name: flutter_getx_example
+description: 'GetX 状态管理示例：Obx、GetBuilder 与路由级依赖管理。'
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  get: ^4.7.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
