@@ -81,6 +81,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     marginBottom: 16,
+    boxShadow: '1px 4px 12px 0 #00000030',
   },
   articleCard: { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' },
   pressed: { opacity: 0.7 },
